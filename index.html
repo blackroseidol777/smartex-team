@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smartex Team Workflow Hub</title>
+    <!-- 1. TAILWIND CSS CDN (Styling) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- TAILWIND CONFIG & DARK MODE FIX -->
+    <script>
+        tailwind.config = {
+          darkMode: 'class',
+          theme: {
+            extend: {
+              fontFamily: {
+                sans: ['Inter', 'sans-serif'],
+              }
+            }
+          }
+        }
+        // Function to set the initial dark mode based on localStorage/system preference
+        const setInitialTheme = () => {
+            if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+              document.documentElement.classList.add('dark');
+              return true;
+            } else {
+              document.documentElement.classList.remove('dark');
+              return false;
+            }
+        };
+        setInitialTheme();
+    </script>
+
+    <!-- 2. REACT & BABEL CDNs -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- 3. SUPABASE CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- 4. INTER Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Style for date inputs to display placeholder text */
+        input[type="date"]::before {
+            content: attr(placeholder);
+            color: #9ca3af; /* gray-400 */
+        }
+        input[type="date"]:valid::before,
+        input[type="date"]:focus::before {
+            content: "" !important;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 transition-colors duration-300">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useCallback, useMemo } = React;
+
+        // --- Mock Icons (For this single file structure) ---
+        const Icon = ({ name, className = "w-5 h-5 mr-2" }) => {
+            const icons = {
+                Calendar: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></svg>`,
+                Moon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
+                Sun: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`,
+                Clock: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+                Send: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>`,
+                Users: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+                Key: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5 4 4"/><path d="m13 7 4-4"/><path d="M3 15v-3a4 4 0 0 1 4-4h4"/><circle cx="12" cy="12" r="4"/><path d="M17 17h4v4"/></svg>`,
+                LogOut: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>`,
+                Table: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M21 9H3"/><path d="M21 15H3"/><path d="M12 3v18"/></svg>`,
+                ListChecks: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 12 5 5L20 7"/><path d="M3 6h18"/><path d="M3 18h18"/></svg>`,
+                Check: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+                X: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
+            };
+            return <div dangerouslySetInnerHTML={{ __html: icons[name] }} className={className} />;
+        };
+
+        // =========================================================================
+        // !!! SUPABASE CONNECTION SETUP !!! 
+        // REPLACE THESE PLACEHOLDERS WITH YOUR ACTUAL CREDENTIALS
+        // =========================================================================
+        const SUPABASE_URL = "https://wipvruunattotiqnzrjh.supabase.co"; 
+        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndpcHZydXVuYXR0b3RpcW56cmpoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQzMDg1MzIsImV4cCI6MjA3OTg4NDUzMn0.gCeoQtokmSsQ65pdlCyiRCCMeEbMZhH9kOCuZ-tmkZU"; 
+        const LEAVE_TABLE_NAME = "leave_requests";
+        const USERS_TABLE_NAME = "users";
+        const SCHEDULE_TABLE_NAME = "monthly_schedules";
+
+        // Initialize Supabase Client
+        const supabase = SUPABASE_URL && SUPABASE_ANON_KEY 
+            ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+            : null;
+
+        // --- Helper Functions ---
+        const formatDate = (timestamp) => {
+            if (!timestamp) return 'N/A';
+            const date = new Date(timestamp);
+            return date.toLocaleDateString('en-US', { 
+                year: 'numeric', 
+                month: 'short', 
+                day: 'numeric' 
+            });
+        };
+        
+        // Function to generate unique name based on email for initial profile creation
+        const generateNameFromEmail = (email) => {
+            return email ? email.split('@')[0].replace(/[^a-zA-Z0-9]/g, '') : 'New User';
+        }
+
+
+        // --- Authentication Component ---
+        const Auth = () => {
+            const [email, setEmail] = useState('');
+            const [password, setPassword] = useState('');
+            const [isRegistering, setIsRegistering] = useState(false);
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState(null);
+            const [name, setName] = useState(''); // New field for user name on signup
+
+            const handleAuth = async (event, type) => {
+                event.preventDefault();
+                setLoading(true);
+                setError(null);
+                
+                if (type === 'signup' && !name) {
+                    setError('Please enter your preferred name.');
+                    setLoading(false);
+                    return;
+                }
+
+                try {
+                    let response;
+                    if (type === 'signup') {
+                        // 1. Sign up the user (creates entry in auth.users)
+                        response = await supabase.auth.signUp({ email, password });
+                    } else {
+                        // 1. Sign in the user (retrieves session)
+                        response = await supabase.auth.signInWithPassword({ email, password });
+                    }
+
+                    if (response.error) throw response.error;
+
+                    if (type === 'signup' && response.data.user) {
+                        // 2. Create profile in the public 'users' table (required for role/name)
+                        const { error: profileError } = await supabase
+                            .from(USERS_TABLE_NAME)
+                            .insert({ id: response.data.user.id, name: name, role: 'member' });
+                            
+                        if (profileError) {
+                            // If profile creation fails (e.g., RLS error), log it but let the session continue
+                            console.error('Initial profile creation failed:', profileError.message);
+                            setError('Signup successful, but profile setup failed. Contact admin.');
+                            return;
+                        }
+                    }
+                    
+                    // Success: The onAuthStateChange listener in App component handles the next step.
+                    
+                } catch (err) {
+                    setError(err.message || 'Authentication failed. Check credentials or contact admin.');
+                    
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            return (
+                <div className="flex items-center justify-center min-h-screen bg-gray-100 dark:bg-gray-900 transition-colors">
+                    <div className="w-full max-w-md bg-white dark:bg-gray-800 p-8 rounded-xl shadow-2xl">
+                        <h2 className="text-3xl font-bold mb-6 text-center text-indigo-600 dark:text-indigo-400">
+                            {isRegistering ? 'Team Sign Up' : 'Team Login'}
+                        </h2>
+                        {error && <div className="bg-red-100 dark:bg-red-900/50 text-red-700 p-3 rounded-lg mb-4 text-sm">{error}</div>}
+                        
+                        <form onSubmit={(e) => handleAuth(e, isRegistering ? 'signup' : 'login')} className="space-y-4">
+                            
+                            {isRegistering && (
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Your Name</label>
+                                    <input
+                                        type="text"
+                                        value={name}
+                                        onChange={(e) => setName(e.target.value)}
+                                        className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 p-3 text-gray-900 dark:text-gray-100"
+                                        required
+                                        disabled={loading}
+                                    />
+                                </div>
+                            )}
+
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Email</label>
+                                <input
+                                    type="email"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 p-3 text-gray-900 dark:text-gray-100"
+                                    required
+                                    disabled={loading}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Password</label>
+                                <input
+                                    type="password"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 p-3 text-gray-900 dark:text-gray-100"
+                                    required
+                                    disabled={loading}
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={loading}
+                                className="w-full flex justify-center items-center py-3 px-4 rounded-lg shadow-md text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition duration-150"
+                            >
+                                {loading ? <Icon name="Loader2" className="w-5 h-5 animate-spin mr-2" /> : <Icon name="Key" className="w-5 h-5 mr-2" />}
+                                {isRegistering ? 'Sign Up' : 'Log In'}
+                            </button>
+                        </form>
+                        <button
+                            onClick={() => { setIsRegistering(!isRegistering); setError(null); }}
+                            className="mt-4 w-full text-sm text-indigo-500 hover:text-indigo-400"
+                            disabled={loading}
+                        >
+                            {isRegistering ? 'Already have an account? Log In' : 'Need an account? Sign Up'}
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- Schedule Component ---
+        const ScheduleView = ({ session, profile }) => {
+            const [schedules, setSchedules] = useState([]);
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState(null);
+            const [form, setForm] = useState({ date: '', shift: '08:00 - 17:00 PH' });
+            
+            const fetchSchedules = useCallback(async () => {
+                setLoading(true);
+                const { data, error } = await supabase
+                    .from(SCHEDULE_TABLE_NAME)
+                    .select('*')
+                    .order('date', { ascending: true });
+
+                if (error) {
+                    setError('Failed to load schedules.');
+                    console.error(error);
+                } else {
+                    setSchedules(data);
+                }
+                setLoading(false);
+            }, []);
+
+            useEffect(() => {
+                fetchSchedules();
+            }, [fetchSchedules]);
+
+            const handleScheduleSubmit = async (e) => {
+                e.preventDefault();
+                setError(null);
+                
+                const { data, error } = await supabase
+                    .from(SCHEDULE_TABLE_NAME)
+                    .insert({
+                        user_id: session.user.id,
+                        name: profile.name,
+                        date: form.date,
+                        shift: form.shift
+                    });
+                    
+                if (error) {
+                    setError(error.message);
+                    console.error(error);
+                } else {
+                    setForm({ date: '', shift: '08:00 - 17:00 PH' });
+                    fetchSchedules(); // Refresh list
+                    console.log("[SUPABASE TRIGGER]: New Schedule Inserted. Edge Function can be set up to notify team.");
+                }
+            };
+            
+            // NOTE: For brevity, we don't implement RLS policies for schedule updates here, 
+            // but the same Admin logic (Policy 3) would apply for modifying shift status.
+
+            return (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {/* Schedule Submission Form */}
+                    <div className="md:col-span-1 bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 h-fit">
+                         <h2 className="text-xl font-semibold mb-4 text-indigo-600 dark:text-indigo-400 border-b pb-2">
+                             <Icon name="Send" className="w-5 h-5 inline mr-2" /> Plot Schedule/Shift
+                         </h2>
+                         {error && <div className="text-red-500 text-sm mb-4">{error}</div>}
+                         <form onSubmit={handleScheduleSubmit} className="space-y-4">
+                             <div>
+                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Date</label>
+                                 <input
+                                     type="date"
+                                     value={form.date}
+                                     onChange={(e) => setForm({...form, date: e.target.value})}
+                                     className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 p-3 text-gray-900 dark:text-gray-100"
+                                     required
+                                 />
+                             </div>
+                             <div>
+                                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Shift Time</label>
+                                 <select
+                                     value={form.shift}
+                                     onChange={(e) => setForm({...form, shift: e.target.value})}
+                                     className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 p-3 text-gray-900 dark:text-gray-100"
+                                     required
+                                 >
+                                     <option>08:00 - 17:00 PH</option>
+                                     <option>17:00 - 02:00 PH (Split)</option>
+                                     <option>23:00 - 08:00 PH (Night)</option>
+                                     <option>09:00 - 18:00 PT (Supervisor)</option>
+                                 </select>
+                             </div>
+                             <button
+                                 type="submit"
+                                 className="w-full flex justify-center items-center py-3 px-4 rounded-lg shadow-md text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition duration-150"
+                                 disabled={loading}
+                             >
+                                 {loading ? <Icon name="Loader2" className="w-5 h-5 animate-spin mr-2" /> : <Icon name="Calendar" className="w-5 h-5 mr-2" />}
+                                 Save Schedule
+                             </button>
+                         </form>
+                    </div>
+
+                    {/* Schedule List */}
+                    <div className="md:col-span-2 bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
+                         <h2 className="text-xl font-semibold mb-4 text-indigo-600 dark:text-indigo-400 border-b pb-2">
+                            <Icon name="Table" className="w-5 h-5 inline mr-2" /> All Plotted Schedules
+                         </h2>
+                        <div className="overflow-x-auto">
+                            <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                                <thead className="bg-gray-50 dark:bg-gray-700">
+                                    <tr>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Date</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Team Member</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Shift</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                                    {loading ? (
+                                        <tr><td colSpan="4" className="text-center py-4 text-gray-500 dark:text-gray-400"><Icon name="Loader2" className="w-5 h-5 inline mr-2 animate-spin" /> Loading Schedule...</td></tr>
+                                    ) : schedules.length === 0 ? (
+                                        <tr><td colSpan="4" className="text-center py-4 text-gray-500 dark:text-gray-400">No schedules plotted yet.</td></tr>
+                                    ) : (
+                                        schedules.map(s => (
+                                            <tr key={s.id}>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-gray-100">{s.date}</td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">{s.name}</td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">{s.shift}</td>
+                                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                                                    {profile.role === 'admin' ? (
+                                                        <button 
+                                                            className="text-red-500 hover:text-red-700" 
+                                                            onClick={() => alert('Delete logic placeholder')}
+                                                        >
+                                                            <Icon name="X" className="w-4 h-4 inline" />
+                                                        </button>
+                                                    ) : (
+                                                        <span className="text-gray-400">No action</span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+
+        // --- Main Application Component ---
+        const App = () => {
+            const [session, setSession] = useState(null);
+            const [profile, setProfile] = useState(null); // Stores user role and name
+            const [leaveRequests, setLeaveRequests] = useState([]);
+            const [currentView, setCurrentView] = useState('leave'); // 'leave' or 'schedule'
+            const [form, setForm] = useState({ 
+                name: '', // Will be set from profile
+                startDate: '', 
+                endDate: '', 
+                type: 'Vacation',
+                reason: ''
+            });
+            const [error, setError] = useState(null);
+            const [loadingData, setLoadingData] = useState(false);
+
+            // Supabase Authentication Listener and Profile Fetching
+            useEffect(() => {
+                if (!supabase) return;
+
+                // 1. Listen for auth changes (login/logout/sign up)
+                const { data: authListener } = supabase.auth.onAuthStateChange(
+                    (event, session) => {
+                        setSession(session);
+                        if (session) {
+                            fetchUserProfile(session.user.id);
+                        } else {
+                            setProfile(null);
+                        }
+                    }
+                );
+
+                // Initial check for existing session
+                supabase.auth.getSession().then(({ data: { session } }) => {
+                    setSession(session);
+                    if (session) {
+                         fetchUserProfile(session.user.id);
+                    }
+                });
+
+                return () => authListener.unsubscribe();
+            }, []);
+
+            // 2. Fetch User Profile (Role and Name) from public.users table
+            const fetchUserProfile = async (userId) => {
+                setLoadingData(true);
+                const { data, error } = await supabase
+                    .from(USERS_TABLE_NAME)
+                    .select('name, role')
+                    .eq('id', userId)
+                    .single();
+
+                if (error) {
+                    console.error('Error fetching profile:', error);
+                    // This error is common right after signup, before the INSERT policy runs its full course
+                    setError('Failed to load user profile/role. Did you Sign Up correctly?');
+                    setProfile({ name: generateNameFromEmail(session?.user?.email), role: 'member' });
+                } else {
+                    setProfile(data);
+                    setForm(prev => ({ ...prev, name: data.name }));
+                }
+                setLoadingData(false);
+            };
+
+            // 3. Data Listener (Real-time leaves)
+            useEffect(() => {
+                if (!supabase || !session || !profile) return;
+                
+                const fetchLeaves = async () => {
+                    const { data, error } = await supabase
+                        .from(LEAVE_TABLE_NAME)
+                        .select('*')
+                        .order('created_at', { ascending: false });
+
+                    if (error) {
+                        console.error('Error fetching leaves:', error);
+                        // RLS is probably blocking access if data exists but you don't see it
+                        setError('Failed to fetch leave requests (Check RLS Policies).');
+                    } else {
+                        setLeaveRequests(data);
+                    }
+                };
+
+                // Initial fetch
+                fetchLeaves();
+
+                // Set up real-time listener
+                const realTimeListener = supabase
+                    .channel('public:leave_requests')
+                    .on('postgres_changes', 
+                        { event: '*', schema: 'public', table: LEAVE_TABLE_NAME },
+                        () => fetchLeaves() 
+                    )
+                    .subscribe();
+
+                return () => {
+                    realTimeListener.unsubscribe();
+                };
+            }, [session, profile]); // Depend on profile to ensure we fetch after role is known
+
+            // --- Handlers ---
+            
+            const handleLogout = async () => {
+                await supabase.auth.signOut();
+                setProfile(null);
+            };
+
+            const toggleDarkMode = () => {
+                const newState = !document.documentElement.classList.contains('dark');
+                if (newState) {
+                    document.documentElement.classList.add('dark');
+                    localStorage.theme = 'dark';
+                } else {
+                    document.documentElement.classList.remove('dark');
+                    localStorage.theme = 'light';
+                }
+            };
+            
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setError(null);
+
+                if (!form.startDate || !form.endDate || !profile || loadingData) {
+                    setError("Please ensure all fields are filled and user profile is loaded.");
+                    return;
+                }
+                
+                // INSERT query uses user ID and profile name
+                const { data, error } = await supabase
+                    .from(LEAVE_TABLE_NAME)
+                    .insert({
+                        user_id: session.user.id,
+                        name: profile.name,
+                        start_date: form.startDate, 
+                        end_date: form.endDate, 
+                        type: form.type,
+                        reason: form.reason
+                    });
+
+                if (error) {
+                    console.error("Submission Error:", error);
+                    setError(error.message);
+                } else {
+                    setForm(prev => ({ ...prev, startDate: '', endDate: '', reason: '' }));
+                    console.log("[SUPABASE TRIGGER]: New INSERT detected. Edge Function should notify Slack.");
+                }
+            };
+
+            const handleApproval = async (request, newStatus) => {
+                // Security check is done by RLS, but we check role here for UI clarity
+                if (profile.role !== 'admin') {
+                    setError("Authorization denied. Only Admins can change status.");
+                    return;
+                }
+                
+                // UPDATE query
+                const { error } = await supabase
+                    .from(LEAVE_TABLE_NAME)
+                    .update({ status: newStatus, reviewed_by: session.user.id })
+                    .eq('id', request.id);
+
+                if (error) {
+                    console.error("Update Error:", error);
+                    setError("Error updating status. Check RLS Policy P3.");
+                } else {
+                    console.log(`[SUPABASE TRIGGER]: Status updated to ${newStatus}.`);
+                }
+            };
+
+            const isAdmin = profile?.role === 'admin';
+            const userName = profile?.name || 'Loading...';
+            
+            if (!supabase) {
+                 return <div className="p-8 text-center text-red-500">Error: Supabase is not initialized. Please ensure SUPABASE_URL and SUPABASE_ANON_KEY are set in the code.</div>;
+            }
+            
+            if (!session) {
+                return <Auth />; // Show Login/Sign Up component
+            }
+
+            if (loadingData || !profile) {
+                return (
+                    <div className="flex items-center justify-center min-h-screen bg-gray-100 dark:bg-gray-900 transition-colors">
+                        <Icon name="Loader2" className="w-8 h-8 animate-spin text-indigo-500" />
+                        <span className="ml-3 text-lg text-gray-700 dark:text-gray-300">
+                            Loading User Profile...
+                        </span>
+                    </div>
+                );
+            }
+            
+            return (
+                <div className="min-h-screen font-sans antialiased">
+                    <div className="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-300">
+                        
+                        {/* Header */}
+                        <header className="sticky top-0 z-10 bg-white dark:bg-gray-800 shadow-xl">
+                            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+                                <h1 className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 flex items-center">
+                                    <Icon name="Clock" className="w-6 h-6 mr-2" /> Team Workflow Hub
+                                </h1>
+                                <div className="flex items-center space-x-4">
+                                    <span className="text-sm font-medium text-gray-500 dark:text-gray-400 hidden sm:block">
+                                        <Icon name="Users" className="w-4 h-4 inline mr-1"/> 
+                                        {`User: ${userName} (${profile?.role?.toUpperCase()})`}
+                                    </span>
+                                    <button
+                                        onClick={toggleDarkMode}
+                                        className="p-2 rounded-full text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                                        title="Toggle Dark/Light Mode"
+                                    >
+                                        <Icon name={document.documentElement.classList.contains('dark') ? 'Sun' : 'Moon'} className="w-6 h-6" />
+                                    </button>
+                                    <button
+                                        onClick={handleLogout}
+                                        className="p-2 rounded-full text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-gray-700 transition-colors"
+                                        title="Log Out"
+                                    >
+                                        <Icon name="LogOut" className="w-6 h-6" />
+                                    </button>
+                                </div>
+                            </div>
+                        </header>
+
+                        {/* Navigation Tabs */}
+                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 border-b border-gray-200 dark:border-gray-700">
+                            <nav className="flex space-x-4" aria-label="Tabs">
+                                <button
+                                    onClick={() => setCurrentView('leave')}
+                                    className={`py-2 px-4 text-sm font-medium rounded-t-lg transition-colors flex items-center ${
+                                        currentView === 'leave'
+                                            ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                                            : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+                                    }`}
+                                >
+                                    <Icon name="ListChecks" className="w-5 h-5 mr-1" /> Leave Requests
+                                </button>
+                                <button
+                                    onClick={() => setCurrentView('schedule')}
+                                    className={`py-2 px-4 text-sm font-medium rounded-t-lg transition-colors flex items-center ${
+                                        currentView === 'schedule'
+                                            ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 border-b-2 border-indigo-600 dark:border-indigo-400'
+                                            : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+                                    }`}
+                                >
+                                    <Icon name="Table" className="w-5 h-5 mr-1" /> Monthly Schedule
+                                </button>
+                            </nav>
+                        </div>
+                        
+                        {/* Main Content Area */}
+                        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                            
+                            {/* Error Message */}
+                            {error && (
+                                <div className="bg-red-50 dark:bg-red-900/30 border border-red-300 dark:border-red-800 p-4 rounded-lg mb-8 shadow-inner flex items-start">
+                                    <Icon name="AlertTriangle" className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
+                                    <p className="text-sm text-red-800 dark:text-red-200 ml-3">
+                                        **Application Error:** {error}
+                                    </p>
+                                </div>
+                            )}
+
+                            {currentView === 'leave' && (
+                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                                    
+                                    {/* Column 1: Leave Request Form */}
+                                    <div className="lg:col-span-1">
+                                        <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 h-fit">
+                                            <h2 className="text-xl font-semibold mb-4 border-b pb-2 text-indigo-600 dark:text-indigo-400">
+                                                <Icon name="Send" className="w-5 h-5 inline mr-2"/> Submit Leave Request
+                                            </h2>
+                                            <form onSubmit={handleSubmit} className="space-y-4">
+                                                
+                                                {/* Name (From Auth) */}
+                                                <div>
+                                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">Requestor Name</label>
+                                                    <input
+                                                        type="text"
+                                                        value={userName}
+                                                        disabled 
+                                                        className={`mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 shadow-sm p-3 cursor-not-allowed text-gray-600 dark:text-gray-400`}
+                                                    />
+                                                </div>
+                                                
+                                                {/* Form Fields */}
+                                                <div>
+                                                    <label htmlFor="type" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Request Type</label>
+                                                    <select
+                                                        id="type" name="type" value={form.type} onChange={(e) => setForm({...form, type: e.target.value})}
+                                                        className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm p-3 focus:ring-indigo-500 focus:border-indigo-500" required
+                                                    >
+                                                        <option>Vacation</option><option>Sick Leave</option><option>Schedule Swap</option><option>Shift Change Request</option>
+                                                    </select>
+                                                </div>
+                                                <div className="flex space-x-4">
+                                                    <div className="flex-1">
+                                                        <label htmlFor="startDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Start Date</label>
+                                                        <input type="date" id="startDate" name="startDate" value={form.startDate} onChange={(e) => setForm({...form, startDate: e.target.value})}
+                                                            placeholder="mm/dd/yyyy"
+                                                            className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm p-3" required/>
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <label htmlFor="endDate" className="block text-sm font-medium text-gray-700 dark:text-gray-300">End Date</label>
+                                                        <input type="date" id="endDate" name="endDate" value={form.endDate} onChange={(e) => setForm({...form, endDate: e.target.value})}
+                                                            placeholder="mm/dd/yyyy"
+                                                            className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm p-3" required/>
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label htmlFor="reason" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Reason / Details (Optional)</label>
+                                                    <textarea id="reason" name="reason" value={form.reason} onChange={(e) => setForm({...form, reason: e.target.value})} rows="2"
+                                                        className="mt-1 block w-full rounded-md border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-sm p-3" placeholder="Brief description of your request..."></textarea>
+                                                </div>
+
+                                                <button
+                                                    type="submit" disabled={loadingData}
+                                                    className="w-full flex justify-center items-center py-3 px-4 rounded-lg shadow-md text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 transition duration-150"
+                                                >
+                                                    {loadingData ? <Icon name="Loader2" className="w-5 h-5 animate-spin mr-2" /> : <Icon name="Calendar" className="w-5 h-5 mr-2" />}
+                                                    Send for Review
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </div>
+
+                                    {/* Column 2 & 3: Real-Time Requests List */}
+                                    <div className="lg:col-span-2">
+                                        <div className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
+                                            <h2 className="text-xl font-semibold mb-4 border-b pb-2 text-indigo-600 dark:text-indigo-400">
+                                                <Icon name="ListChecks" className="w-5 h-5 inline mr-2"/> Leave Requests ({leaveRequests.length})
+                                            </h2>
+                                            
+                                            {loadingData ? (
+                                                <p className="text-center py-8 text-gray-500 dark:text-gray-400">
+                                                    <Icon name="Loader2" className="w-5 h-5 inline mr-2 animate-spin" /> Fetching data...
+                                                </p>
+                                            ) : leaveRequests.length === 0 ? (
+                                                <p className="text-gray-500 dark:text-gray-400 py-4 text-center">No requests found.</p>
+                                            ) : (
+                                                <div className="space-y-4">
+                                                    {leaveRequests.map(request => (
+                                                        <div key={request.id} className={`p-4 rounded-lg bg-gray-50 dark:bg-gray-700/50 shadow-md flex flex-col sm:flex-row justify-between items-start sm:items-center border-l-4 ${request.status === 'Approved' ? 'border-green-500' : request.status === 'Rejected' ? 'border-red-500' : 'border-yellow-500'}`}>
+                                                            {/* Request Details */}
+                                                            <div className="flex-1 min-w-0 mb-3 sm:mb-0">
+                                                                <div className="text-lg font-bold text-gray-800 dark:text-gray-100 truncate">
+                                                                    {request.name}
+                                                                    <span className={`ml-3 px-2 py-0.5 text-xs font-semibold rounded-full ${request.status === 'Approved' ? 'bg-green-500/10 text-green-400' : request.status === 'Rejected' ? 'bg-red-500/10 text-red-400' : 'bg-yellow-500/10 text-yellow-400'}`}>
+                                                                        {request.status}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-sm text-gray-600 dark:text-gray-300">{request.type} | {request.start_date} to {request.end_date}</p>
+                                                                {request.reason && (<p className="text-xs italic text-gray-500 dark:text-gray-400 mt-1 truncate max-w-full">Reason: {request.reason}</p>)}
+                                                                {request.reviewed_by && (<p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Reviewed by Admin.</p>)}
+                                                                <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Submitted: {formatDate(request.created_at)}</p>
+                                                            </div>
+                                                            
+                                                            {/* Admin Actions */}
+                                                            {isAdmin && request.status === 'Pending' && (
+                                                                <div className="flex space-x-2 flex-shrink-0">
+                                                                    <button onClick={() => handleApproval(request, 'Approved')}
+                                                                        className="flex items-center px-3 py-1 text-sm font-medium rounded-lg text-white bg-green-600 hover:bg-green-700 transition transform hover:scale-105 shadow-sm">
+                                                                        <Icon name="Check" className="w-4 h-4 mr-1" /> Approve
+                                                                    </button>
+                                                                    <button onClick={() => handleApproval(request, 'Rejected')}
+                                                                        className="flex items-center px-3 py-1 text-sm font-medium rounded-lg text-white bg-red-600 hover:bg-red-700 transition transform hover:scale-105 shadow-sm">
+                                                                        <Icon name="X" className="w-4 h-4 mr-1" /> Reject
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                            {/* User Action - Delete Own Request */}
+                                                            {!isAdmin && request.user_id === session.user.id && request.status === 'Pending' && (
+                                                                <button onClick={() => alert('Future Delete Logic Here')}
+                                                                    className="flex items-center px-3 py-1 text-xs font-medium rounded-lg text-red-500 border border-red-500/50 hover:bg-red-500/10 transition">
+                                                                    Cancel Request
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {currentView === 'schedule' && (
+                                <ScheduleView session={session} profile={profile} />
+                            )}
+                        </main>
+                    </div>
+                </div>
+            );
+        };
+
+        // Render the main component
+        ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+</body>
+</html>
